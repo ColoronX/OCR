@@ -22,7 +22,7 @@ Linux support depends mostly on the desktop rather than the distribution. The ap
 | KDE Plasma (tested) | Built in, with `spectacle` as fallback |
 | GNOME on Wayland | Built in, through the desktop portal |
 | Sway, Hyprland and other wlroots desktops | `grim` |
-| X11: XFCE, Cinnamon, MATE, i3 `maim` or ImageMagick |
+| X11: XFCE, Cinnamon, MATE, i3 | `maim` or ImageMagick 
 
 Outside KDE, bind a shortcut to `ocr-linux --grab` in your desktop or window manager settings. GNOME needs an AppIndicator extension to show the tray icon. Without a tray icon, open settings with `ocr-linux --settings`.
 

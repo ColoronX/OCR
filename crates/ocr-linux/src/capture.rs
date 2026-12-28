@@ -67,6 +67,12 @@ impl ScreenCapture {
             return Ok(cap);
         }
 
+        let gnome_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
+            && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("GNOME"));
+        if gnome_wayland {
+            return capture_via_portal();
+        }
+
         // 2. Try cached CLI fallback directly so we never retry unsupported backends.
         let cached = CACHED_FALLBACK.load(Ordering::Relaxed);
         if cached != FALLBACK_UNKNOWN {
@@ -604,4 +610,94 @@ fn parse_ppm_p6_to_capture(bytes: &[u8]) -> Option<ScreenCapture> {
         height: h as i32,
         bgra,
     })
+}
+/// `org.freedesktop.portal.Screenshot`: the request answers later with a `Response` signal.
+fn capture_via_portal() -> Result<ScreenCapture, String> {
+    use gtk4::{gio, glib};
+    use gtk4::prelude::{FileExt, ToVariant};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    const DEST: &str = "org.freedesktop.portal.Desktop";
+    let context = glib::MainContext::new();
+    let uri = context
+        .with_thread_default(|| -> Result<String, String> {
+            let fail = |e: glib::Error| format!("screenshot portal: {e}");
+            let conn = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+                .map_err(fail)?;
+            let sender = conn
+                .unique_name()
+                .ok_or("screenshot portal: no bus name")?
+                .trim_start_matches(':')
+                .replace('.', "_");
+            let nanos = std::time::UNIX_EPOCH
+                .elapsed()
+                .map_or(0, |d| d.subsec_nanos());
+            let token = format!("ocr{}_{nanos}", std::process::id());
+            let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
+
+            // Subscribe before calling, so a fast reply cannot be missed.
+            let reply: Rc<RefCell<Option<(u32, Option<String>)>>> = Rc::default();
+            let slot = Rc::clone(&reply);
+            #[allow(deprecated)]
+            let subscription = conn.signal_subscribe(
+                Some(DEST),
+                Some("org.freedesktop.portal.Request"),
+                Some("Response"),
+                Some(&path),
+                None,
+                gio::DBusSignalFlags::NONE,
+                move |_, _, _, _, _, params| {
+                    let code = params.child_value(0).get::<u32>().unwrap_or(2);
+                    let uri = glib::VariantDict::new(Some(&params.child_value(1)))
+                        .lookup::<String>("uri")
+                        .ok()
+                        .flatten();
+                    *slot.borrow_mut() = Some((code, uri));
+                },
+            );
+
+            let options = glib::VariantDict::new(None);
+            options.insert("handle_token", token.as_str());
+            options.insert("interactive", false);
+            let args = glib::Variant::tuple_from_iter(["".to_variant(), options.end()]);
+            conn.call_sync(
+                Some(DEST),
+                "/org/freedesktop/portal/desktop",
+                "org.freedesktop.portal.Screenshot",
+                "Screenshot",
+                Some(&args),
+                None,
+                gio::DBusCallFlags::NONE,
+                5_000,
+                gio::Cancellable::NONE,
+            )
+            .map_err(fail)?;
+
+            // Long enough for the user to answer a first-time permission dialog.
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while reply.borrow().is_none() && Instant::now() < deadline {
+                if !context.iteration(false) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }
+            #[allow(deprecated)]
+            conn.signal_unsubscribe(subscription);
+
+            match reply.take() {
+                Some((0, Some(uri))) => Ok(uri),
+                Some(_) => Err("screenshot portal: request denied or cancelled".to_string()),
+                None => Err("screenshot portal: no answer".to_string()),
+            }
+        })
+        .map_err(|e| format!("screenshot portal: {e}"))??;
+
+    let file = gio::File::for_uri(&uri)
+        .path()
+        .ok_or("screenshot portal: not a local file")?;
+    let image = image::open(&file).map_err(|e| format!("screenshot portal: {e}"));
+    // The portal saves a new file for every request; do not let them pile up.
+    let _ = std::fs::remove_file(&file);
+    Ok(ScreenCapture::from_rgb(image?.to_rgb8()))
 }

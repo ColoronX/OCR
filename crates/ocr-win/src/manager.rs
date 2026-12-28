@@ -4159,7 +4159,7 @@ unsafe fn paint_model_pack_row(
                 mem_dc,
                 state,
                 btn,
-                "Off",
+                if pack.id.starts_with("cyr") { "Use" } else { "Off" },
                 (
                     if hot { BTN_HOVER } else { BTN_IDLE },
                     BORDER_LIGHT,

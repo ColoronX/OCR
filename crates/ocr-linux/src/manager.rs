@@ -1124,7 +1124,7 @@ impl ManagerWindow {
                 btn.set_sensitive(false);
             }
             PackStatus::Installed if optional => {
-                btn.set_label("Off");
+                btn.set_label(if pack.id.starts_with("cyr") { "Use" } else { "Off" });
                 let mgr = self.clone();
                 let pid = pack.id.clone();
                 btn.connect_clicked(move |_| mgr.apply_pack_selection(&pid, true));

@@ -411,7 +411,10 @@ impl ModelCatalog {
 
     #[must_use]
     pub fn packs_for_tab(&self, tab: CatalogTab) -> Vec<&CatalogPack> {
-        self.packs.iter().filter(|p| p.tab == tab).collect()
+        let mut packs: Vec<&CatalogPack> = self.packs.iter().filter(|p| p.tab == tab).collect();
+        // Small models first; the sort is stable, so the rest keeps its order.
+        packs.sort_by_key(|p| !p.id.ends_with("_small"));
+        packs
     }
 
     #[must_use]

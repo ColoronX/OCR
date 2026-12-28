@@ -1,6 +1,6 @@
 # OCR
 
-Offline screen OCR for Linux (KDE Plasma) and Windows, written in Rust. Select an area of the screen and get the text in your clipboard.
+Offline screen OCR for Linux and Windows, written in Rust.
 
 ## Features
 
@@ -24,7 +24,8 @@ Linux support depends mostly on the desktop rather than the distribution. The ap
 | Sway, Hyprland and other wlroots desktops | `grim` |
 | X11: XFCE, Cinnamon, MATE, i3 | `maim` or ImageMagick 
 
-Outside KDE, bind a shortcut to `ocr-linux --grab` in your desktop or window manager settings. GNOME needs an AppIndicator extension to show the tray icon. Without a tray icon, open settings with `ocr-linux --settings`.
+Outside KDE, bind a shortcut to `ocr-linux --grab` in your desktop or window manager settings. GNOME needs an AppIndicator extension to show the tray icon.
+Without a tray icon, open settings with `ocr-linux --settings`.
 
 GPU acceleration needs working Vulkan drivers. The install commands below use Ubuntu package names, so adjust them for other distributions.
 
@@ -71,7 +72,8 @@ ocr-linux
 
 #### GPU
 
-The Linux app uses the GPU by default. Start it with `OCR_CPU=1 ocr-linux` to use the CPU instead. NVIDIA drivers include their own Vulkan support; `mesa-vulkan-drivers` covers AMD and Intel.
+The Linux app uses the GPU by default. Start it with `OCR_CPU=1 ocr-linux` to use the CPU instead.
+NVIDIA drivers include their own Vulkan support; `mesa-vulkan-drivers` covers AMD and Intel.
 
 ### Windows
 
@@ -93,8 +95,9 @@ Everything else is optional and can be installed from the model manager:
 
 | Optional model | Needed for | Source |
 |---|---|---|
-| Medium detector and recognizer | Somewhat better text, slower | [Medium detector](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx), [PaddlePaddle](https://huggingface.co/PaddlePaddle) |
-| Medium Cyrillic recognizer | Somewhat better Cyrillic text | [Metrika Labs medium Cyrillic](https://huggingface.co/metrika-labs/PP-OCRv6_medium_rec_cyrillic_onnx) |
+| Medium detector | Slightly better detection, much slower | [Medium detector](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx) |
+| Medium recognizer | Somewhat better text| [Medium recognizer](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx) |
+| Medium Cyrillic recognizer | Better Cyrillic text | [Metrika Labs medium Cyrillic](https://huggingface.co/metrika-labs/PP-OCRv6_medium_rec_cyrillic_onnx) |
 | Document orientation | Sideways or upside-down pages | [PP-LCNet doc orientation](https://huggingface.co/PaddlePaddle/PP-LCNet_x1_0_doc_ori_onnx) |
 | Text-line orientation | Upside-down lines | [PaddlePaddle](https://huggingface.co/PaddlePaddle) |
 | Vision-language model | Difficult pages, such as photos of books | [PaddleOCR-VL-1.8 GGUF](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF) |

@@ -1,6 +1,6 @@
 # OCR
 
-Offline screen OCR for Linux (KDE Plasma) and Windows, written in Rust
+Offline screen OCR for Linux (KDE Plasma) and Windows, written in Rust. Select an area of the screen and get the text in your clipboard.
 
 ## Features
 
@@ -12,6 +12,21 @@ Offline screen OCR for Linux (KDE Plasma) and Windows, written in Rust
 - Output modes: `auto`, `prose`, `single-line`, `url`, `code`, `table`, `raw`
 - Optional vision-language mode (local GGUF models such as PaddleOCR-VL, run through `llama-server`) for difficult pages
 - Tray app, settings and model manager, text editor window
+
+## Supported desktops
+
+Linux support depends mostly on the desktop rather than the distribution. The app is developed on KDE Plasma.
+
+| Desktop | Screenshot tool needed |
+|---|---|
+| KDE Plasma (tested) | Built in, with `spectacle` as fallback |
+| GNOME on Wayland | Built in, through the desktop portal |
+| Sway, Hyprland and other wlroots desktops | `grim` |
+| X11: XFCE, Cinnamon, MATE, i3 `maim` or ImageMagick |
+
+Outside KDE, bind a shortcut to `ocr-linux --grab` in your desktop or window manager settings. GNOME needs an AppIndicator extension to show the tray icon. Without a tray icon, open settings with `ocr-linux --settings`.
+
+GPU acceleration needs working Vulkan drivers. The install commands below use Ubuntu package names, so adjust them for other distributions.
 
 ## Build and install
 

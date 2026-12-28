@@ -63,7 +63,7 @@ use crate::gfx::{
     create_icon_font, draw_rounded_box, draw_text_in_rect, load_app_icon, to_wide,
 };
 use crate::settings::{
-    AppSettings, DEFAULT_ACCENT_BGR, FormatMode, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL, HOTKEY_MOD_SHIFT,
+    AppSettings, DEFAULT_ACCENT_BGR, DEFAULT_SELECTION_BGR, FormatMode, HOTKEY_MOD_ALT, HOTKEY_MOD_CTRL, HOTKEY_MOD_SHIFT,
     HOTKEY_MOD_WIN, format_hotkey, is_supported_hotkey_vk,
 };
 use crate::tray::{is_run_at_startup, set_run_at_startup};
@@ -267,6 +267,21 @@ enum VlListRow {
     CustomLocal(CustomVlModel),
 }
 
+fn custom_onnx_rows(models_dir: &std::path::Path) -> Vec<(&'static str, String)> {
+    let kinds: [(&'static str, &[&str]); 2] = [
+        ("det", &["inference.onnx"]),
+        ("rec", &["inference.onnx", "inference.yml"]),
+    ];
+    kinds
+        .into_iter()
+        .flat_map(|(kind, needed)| {
+            ocr_app::models::discover_custom_onnx(models_dir, kind, needed)
+                .into_iter()
+                .map(move |name| (kind, name))
+        })
+        .collect()
+}
+
 fn build_vl_rows(
     catalog: &ModelCatalog,
     models_dir: &std::path::Path,
@@ -295,6 +310,10 @@ fn build_vl_rows(
                 }
                 _ => {}
             }
+        }
+        if folder_packs.len() == 1 && !folder.user_added {
+            rows.extend(folder_packs.into_iter().map(VlListRow::Pack));
+            continue;
         }
         let expanded = expanded_folders.contains(&folder.id);
         let loading = loading_folders.contains(&folder.id);
@@ -337,6 +356,7 @@ fn build_vl_rows(
 
 #[derive(Clone)]
 enum HitAction {
+    UseCustomOnnx(&'static str, String),
     ToggleRecordHotkey,
     SelectTab(ModelTab),
     ToggleParsing,
@@ -435,7 +455,7 @@ impl ManagerState {
 
     /// Top Y of scrollable model rows (below the VL link input bar on the VL tab).
     fn rows_top(&self) -> i32 {
-        if self.active_tab == ModelTab::Vl {
+        if self.active_tab != ModelTab::TablesOther {
             let has_msg = self
                 .shared
                 .lock()
@@ -617,7 +637,15 @@ impl ManagerState {
                     .lock()
                     .map(|g| g.catalog.packs_for_tab(tab.catalog_tab()).len() as i32)
                     .unwrap_or(0);
-                base + i32::from(self.show_starter_banner())
+                let custom = if tab == ModelTab::Core {
+                    self.shared
+                        .lock()
+                        .map(|g| custom_onnx_rows(&g.models_dir).len() as i32)
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+                base + custom + i32::from(self.show_starter_banner())
             }
         };
         let total_h = count * row_h + self.px(12);
@@ -757,6 +785,16 @@ impl ManagerState {
         let rows_top = self.rows_top();
         let pack_row_h = self.px(44);
 
+        if self.active_tab == ModelTab::Core {
+            let (input_box, add_btn, folder_btn) = self.vl_bar_rects();
+            for (rect, action) in [
+                (input_box, HitAction::FocusVlUrlInput),
+                (add_btn, HitAction::SubmitVlLink),
+                (folder_btn, HitAction::OpenCustomVlFolder),
+            ] {
+                out.push(HitRect { rect, action });
+            }
+        }
         if self.active_tab == ModelTab::Vl {
             let (input_box, add_btn, folder_btn) = self.vl_bar_rects();
             out.push(HitRect {
@@ -915,6 +953,19 @@ impl ManagerState {
                     btn,
                     info,
                 );
+            }
+            if self.active_tab == ModelTab::Core {
+                for (j, (kind, name)) in custom_onnx_rows(&dir).into_iter().enumerate() {
+                    let idx = visible_packs.len() + j;
+                    let ry = rows_top + (idx as i32 + row_offset) * pack_row_h - self.scroll_y;
+                    let (btn, _) = self.pack_row_rects(ry, false);
+                    if btn.top >= rows_top && ry <= self.client_h {
+                        out.push(HitRect {
+                            rect: btn,
+                            action: HitAction::UseCustomOnnx(kind, name),
+                        });
+                    }
+                }
             }
         }
 
@@ -1777,7 +1828,7 @@ fn handle_button(hwnd: HWND, state: &mut ManagerState, action: HitAction) {
         }
         HitAction::ResetColors => {
             state.settings.accent_color = DEFAULT_ACCENT_BGR;
-            state.settings.selection_color = DEFAULT_ACCENT_BGR;
+            state.settings.selection_color = DEFAULT_SELECTION_BGR;
             save_settings_to_config(&state.settings);
             close_picker_ui(hwnd, state);
         }
@@ -1843,6 +1894,62 @@ fn handle_button(hwnd: HWND, state: &mut ManagerState, action: HitAction) {
                 unsafe {
                     InvalidateRect(hwnd, null(), 0);
                 }
+            }
+        }
+        HitAction::SubmitVlLink if state.active_tab == ModelTab::Core => {
+            let input = read_edit_text(state.vl_url_edit);
+            let Ok((dir, hwnd_raw)) = state.shared.lock().map(|mut g| {
+                g.link_status = "Downloading ONNX model...".to_string();
+                (g.models_dir.clone(), g.hwnd)
+            }) else {
+                return;
+            };
+            let shared = Arc::clone(&state.shared);
+            thread::spawn(move || {
+                let result = ocr_app::models::add_custom_onnx(&dir, &input);
+                let ok = result.is_ok();
+                if let Ok(mut g) = shared.lock() {
+                    g.link_status = result.unwrap_or_else(|e| e);
+                }
+                unsafe {
+                    if ok {
+                        PostMessageW(hwnd_raw as HWND, WM_USER_CLEAR_VL_URL, 0, 0);
+                    }
+                    PostMessageW(hwnd_raw as HWND, WM_USER_REFRESH, 0, 0);
+                }
+            });
+            unsafe {
+                InvalidateRect(hwnd, null(), 0);
+            }
+        }
+        HitAction::OpenCustomVlFolder if state.active_tab == ModelTab::Core => {
+            if let Ok(g) = state.shared.lock() {
+                let custom = g.models_dir.join("custom");
+                let _ = fs::create_dir_all(custom.join("det"));
+                let _ = fs::create_dir_all(custom.join("rec"));
+                let _ = std::process::Command::new("explorer").arg(&custom).spawn();
+            }
+        }
+        HitAction::UseCustomOnnx(kind, name) => {
+            let field = if kind == "det" {
+                &mut state.settings.custom_det
+            } else {
+                &mut state.settings.custom_rec
+            };
+            *field = (field.as_deref() != Some(name.as_str())).then_some(name);
+            save_settings_to_config(&state.settings);
+            let reload_cb = {
+                let Ok(mut g) = state.shared.lock() else {
+                    return;
+                };
+                let (d, cat) = (g.models_dir.clone(), g.catalog.clone());
+                let cat_upd = refresh_pack_states(&d, &cat, &state.settings, &mut g.pack_states);
+                g.updates = merge_updates(cat_upd, &g.upstream_updates, &g.pack_states);
+                Arc::clone(&g.on_models_changed)
+            };
+            let _ = reload_cb();
+            unsafe {
+                InvalidateRect(hwnd, null(), 0);
             }
         }
         HitAction::SubmitVlLink => {
@@ -1964,7 +2071,7 @@ fn sync_vl_url_edit(state: &ManagerState) {
         return;
     }
     let has_text = !read_edit_text(state.vl_url_edit).is_empty();
-    let visible = state.active_tab == ModelTab::Vl
+    let visible = state.active_tab != ModelTab::TablesOther
         && state.picker.is_none()
         && (state.vl_url_focused || has_text);
     if visible {
@@ -1996,11 +2103,13 @@ fn apply_pack_selection(hwnd: HWND, state: &mut ManagerState, pack_id: &str, ena
 
     match spec.kind {
         PackKind::DetectorMedium | PackKind::DetectorSmall => {
+            state.settings.custom_det = None;
             if let Some(v) = spec.kind.detector_variant() {
                 state.settings.det_variant = v;
             }
         }
         PackKind::RecognizerMedium | PackKind::RecognizerSmall => {
+            state.settings.custom_rec = None;
             if let Some(v) = spec.kind.recognizer_variant() {
                 state.settings.rec_variant = v;
             }
@@ -3265,6 +3374,56 @@ unsafe fn paint_manager(hwnd: HWND, state: &ManagerState) {
                     accent_tint,
                 );
             }
+            if state.active_tab == ModelTab::Core {
+                for (j, (kind, name)) in custom_onnx_rows(&models_dir).into_iter().enumerate() {
+                    let idx = visible_packs.len() + j;
+                    let ry = rows_top + (idx as i32 + row_offset) * row_h - state.scroll_y;
+                    if ry + row_h < rows_top || ry > h {
+                        continue;
+                    }
+                    let selected = if kind == "det" {
+                        &state.settings.custom_det
+                    } else {
+                        &state.settings.custom_rec
+                    };
+                    let active = selected.as_deref() == Some(name.as_str());
+                    let card = RECT {
+                        left: pad,
+                        top: ry,
+                        right: pad + card_w,
+                        bottom: ry + row_h - state.px(6),
+                    };
+                    let (btn, info) = state.pack_row_rects(ry, false);
+                    let border = if active { BORDER_LIGHT } else { BORDER_SUBTLE };
+                    draw_rounded(mem_dc, card, BG_CARD, border, state.px(8));
+                    let label = if kind == "det" { "detector" } else { "recognizer" };
+                    let name_rect = RECT {
+                        left: card.left + state.px(14),
+                        top: card.top,
+                        right: info.left - state.px(8),
+                        bottom: card.bottom,
+                    };
+                    draw_text(
+                        mem_dc,
+                        name_rect,
+                        &format!("{name} (custom {label})"),
+                        font_or_default(state.font_regular),
+                        TEXT_WHITE,
+                        DT_LEFT,
+                    );
+                    draw_pack_button(
+                        mem_dc,
+                        state,
+                        btn,
+                        if active { "Active" } else { "Use" },
+                        (
+                            if active { accent_tint } else { BTN_IDLE },
+                            if active { accent } else { BORDER_LIGHT },
+                            TEXT_WHITE,
+                        ),
+                    );
+                }
+            }
         }
 
         let max_sc = state.max_scroll();
@@ -3296,7 +3455,7 @@ unsafe fn paint_manager(hwnd: HWND, state: &ManagerState) {
         FillRect(mem_dc, &top_mask, mask_b);
         DeleteObject(mask_b);
 
-        if state.active_tab == ModelTab::Vl {
+        if state.active_tab != ModelTab::TablesOther {
             let (input_box, add_btn, folder_btn) = state.vl_bar_rects();
             let input_border = if state.vl_url_focused {
                 accent
@@ -3317,7 +3476,11 @@ unsafe fn paint_manager(hwnd: HWND, state: &ManagerState) {
                 draw_text(
                     mem_dc,
                     ph_rect,
-                    "Paste Hugging Face repo (owner/repo) or .gguf link...",
+                    if state.active_tab == ModelTab::Core {
+                        "Paste Hugging Face ONNX repo (owner/repo)..."
+                    } else {
+                        "Paste Hugging Face repo (owner/repo) or .gguf link..."
+                    },
                     font_or_default(state.font_small),
                     TEXT_MUTED,
                     DT_LEFT,
@@ -3756,7 +3919,7 @@ unsafe fn paint_manager(hwnd: HWND, state: &ManagerState) {
                 }
                 HitAction::ResetColors => {
                     let is_default = state.settings.accent_color == DEFAULT_ACCENT_BGR
-                        && state.settings.selection_color == DEFAULT_ACCENT_BGR;
+                        && state.settings.selection_color == DEFAULT_SELECTION_BGR;
                     let fill = if hovered { BTN_HOVER } else { BTN_IDLE };
                     let border = if hovered { BORDER_LIGHT } else { BORDER_SUBTLE };
                     let fg = if hovered {

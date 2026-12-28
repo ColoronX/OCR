@@ -16,6 +16,8 @@ pub const HOTKEY_MOD_WIN: u32 = 0x0008;
 
 /// Default accent/selection color (`0x00BBGGRR` for `#CCCCDD`).
 pub const DEFAULT_ACCENT_BGR: u32 = 0x00DD_CCCC;
+/// Default selection frame colour, #62A0EA.
+pub const DEFAULT_SELECTION_BGR: u32 = 0x00EA_A062;
 
 /// Optional hosted `models.json` URL (e.g. `https://raw.githubusercontent.com/<owner>/<repo>/main/crates/ocr-app/models.json`)
 /// checked automatically by Settings for curated catalog bumps and new model repos.
@@ -206,7 +208,7 @@ impl Default for AppSettings {
             hotkey_mods: 0,
             hotkey_vk: 0,
             accent_color: DEFAULT_ACCENT_BGR,
-            selection_color: DEFAULT_ACCENT_BGR,
+            selection_color: DEFAULT_SELECTION_BGR,
         }
     }
 }

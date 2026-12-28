@@ -30,7 +30,7 @@ use ocr_app::models::{
     load_catalog_with_cached_repos, merge_updates, refresh_pack_states, remove_custom_vl_model,
     remove_pack_files, update_llama_server,
 };
-use ocr_app::settings::{AppSettings, DEFAULT_ACCENT_BGR};
+use ocr_app::settings::{AppSettings, DEFAULT_ACCENT_BGR, DEFAULT_SELECTION_BGR};
 use ocr_core::HdModelId;
 use ocr_core::hd::discover_custom_vl_models;
 
@@ -332,10 +332,10 @@ impl ManagerWindow {
             let path = AppSettings::default_config_path();
             let mut s = AppSettings::load_or_default(&path);
             s.accent_color = DEFAULT_ACCENT_BGR;
-            s.selection_color = DEFAULT_ACCENT_BGR;
+            s.selection_color = DEFAULT_SELECTION_BGR;
             let _ = s.save(&path);
             a_reset.set_rgba(&bgr_to_rgba(DEFAULT_ACCENT_BGR));
-            s_reset.set_rgba(&bgr_to_rgba(DEFAULT_ACCENT_BGR));
+            s_reset.set_rgba(&bgr_to_rgba(DEFAULT_SELECTION_BGR));
             crate::theme::apply_theme(&css_reset, &s);
         });
 

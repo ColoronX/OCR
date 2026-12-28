@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "catalog_version": "dynamic",
+  "discovery": {
+    "onnx_authors": [
+      "PaddlePaddle",
+      "metrika-labs"
+    ],
+    "vl_authors": [
+      "PaddlePaddle"
+    ]
+  },
+  "vl_repos": [
+    {
+      "id": "paddleocr-vl-1.8",
+      "name": "PaddleOCR-VL-1.8",
+      "repos": [
+        "PaddlePaddle/PaddleOCR-VL-1.8-GGUF"
+      ],
+      "prompt_preset": "paddle",
+      "flash_attn": true
+    }
+  ],
+  "packs": []
+}

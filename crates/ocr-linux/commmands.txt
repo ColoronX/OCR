@@ -1,0 +1,3 @@
+On Linux (KDE Plasma): bash packaging/linux/build-release.sh,
+then unpack release/ocr-linux-x86_64.tar.gz
+and run bash install.sh.

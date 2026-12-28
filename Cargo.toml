@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ocr-core",
+    "crates/ocr-parser",
+    "crates/ocr-app",
+    "crates/ocr-cli",
+    "crates/ocr-win",
+    "crates/ocr-linux",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+ocr-core = { path = "crates/ocr-core" }
+ocr-parser = { path = "crates/ocr-parser" }
+ocr-app = { path = "crates/ocr-app" }
+fast_image_resize = "6"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+ort = "=2.0.0-rc.15"
+rxing = { version = "0.9", default-features = false, features = [
+    "decoders",
+    "full_barcode_format_support",
+    "multi_barcode_readers",
+    "encoding_rs",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+yaml-rust2 = "0.13"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+
+# Fast-iterating optimized profile (full -O3 runtime speed, multi-unit incremental rebuilds).
+[profile.release]
+lto = false
+strip = "symbols"
+
+# Final shipping profile (`cargo build --profile dist`) for smallest/tightest binary.
+[profile.dist]
+inherits = "release"
+lto = "thin"
+codegen-units = 1

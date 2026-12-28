@@ -1,0 +1,19 @@
+[package]
+name = "ocr-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ocr-cli"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+ocr-app.workspace = true
+ocr-core.workspace = true
+ocr-parser.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "ocr-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+ocr-core.workspace = true
+ocr-parser.workspace = true
+rxing.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,24 @@
+[package]
+name = "ocr-linux"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ocr-linux"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+image.workspace = true
+ocr-app.workspace = true
+ocr-parser.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ocr-core = { workspace = true, features = ["webgpu"] }
+gtk4 = "0.9"
+ksni = { version = "0.3", features = ["blocking"] }
+notify-rust = "4"

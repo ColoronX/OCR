@@ -1,0 +1,26 @@
+[package]
+name = "ocr-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[features]
+webgpu = ["ort/webgpu"]
+
+[dependencies]
+fast_image_resize.workspace = true
+image.workspace = true
+ort.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+yaml-rust2.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ort = { workspace = true, features = ["directml"] }

@@ -540,7 +540,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
     let mut image: Option<PathBuf> = None;
     let mut models_dir = PathBuf::from("models");
     let mut mode = ContentMode::Auto;
-    let mut language = LanguageMode::LatinCyrillic;
+    let mut language = LanguageMode::Mixed;
     let mut explicit_lang: Option<ExplicitLang> = None;
     let mut markdown_tables = false;
     let mut no_dark_invert = false;
@@ -576,7 +576,7 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
                 let val = raw
                     .next()
                     .ok_or_else(|| {
-                        "--lang requires latin-cyrillic|latin|cyrillic|cjk|<lang>".to_string()
+                        "--lang requires mixed|main|cyrillic|<lang>".to_string()
                     })?;
                 let (m, exp) = parse_lang(&val)?;
                 language = m;
@@ -691,15 +691,14 @@ fn parse_mode(s: &str) -> Result<ContentMode, String> {
 
 fn parse_lang(s: &str) -> Result<(LanguageMode, Option<ExplicitLang>), String> {
     match s.trim().to_ascii_lowercase().as_str() {
-        "auto" | "latin-cyrillic" | "latin/cyrillic" => Ok((LanguageMode::LatinCyrillic, None)),
-        "latin" => Ok((LanguageMode::LatinCjk, None)),
+        "mixed" | "auto" | "latin-cyrillic" | "latin/cyrillic" => Ok((LanguageMode::Mixed, None)),
+        "main" | "latin" | "latin-cjk" | "cjk" => Ok((LanguageMode::Main, None)),
         "cyrillic" => Ok((LanguageMode::Cyrillic, None)),
-        "cjk" => Ok((LanguageMode::Cjk, None)),
         other => ExplicitLang::from_key(other)
             .map(|e| (e.script_mode(), Some(e)))
             .ok_or_else(|| {
                 format!(
-                    "invalid --lang `{s}` (expected latin-cyrillic|latin|cyrillic|cjk or language like sv/uk/ru)"
+                    "invalid --lang `{s}` (expected mixed|main|cyrillic or language like sv/uk/ru)"
                 )
             }),
     }
@@ -712,7 +711,7 @@ fn print_usage() {
          Options:\n\
          \x20 --models <dir>         Model bundle dir (default: models)\n\
          \x20 --mode <mode>          auto | prose | single-line | url | code | table | raw\n\
-         \x20 --lang <lang>          latin-cyrillic | latin | cyrillic | cjk | sv | uk | ...\n\
+         \x20 --lang <lang>          mixed | main | cyrillic | sv | uk | ...\n\
          \x20 --eval <truth.txt>     Compute CER, WER, cross-script subs, punct/space accuracy\n\
          \x20 --markdown-tables      Format detected tables as Markdown instead of TSV\n\
          \x20 --threads <N>          ONNX Runtime CPU intra-op threads (default: 1..=4)\n\

@@ -281,6 +281,7 @@ mod linux_app {
             let shared_idle = Arc::clone(&shared_engine);
             let busy_idle = Rc::clone(&busy);
             let finish_idle = Rc::clone(&last_finish);
+            let app_idle = app.clone();
             glib::timeout_add_local(Duration::from_secs(15), move || {
                 let mut freed_any = false;
                 if let Ok(mut guard) = hd_idle.try_lock() {
@@ -304,6 +305,24 @@ mod linux_app {
                 }
                 if freed_any {
                     ocr_core::trim_process_memory();
+                }
+
+                // GPU drivers and allocators keep memory after the models are dropped;
+                // only a fresh process gives it back.
+                let engine_idle = shared_idle
+                    .0
+                    .try_lock()
+                    .is_ok_and(|g| matches!(*g, EngineState::Idle));
+                let vl_stopped = hd_idle
+                    .try_lock()
+                    .is_ok_and(|g| g.as_ref().is_none_or(|e| !e.is_running()));
+                if engine_idle
+                    && vl_stopped
+                    && !*busy_idle.borrow()
+                    && finish_idle.borrow().elapsed() >= OCR_IDLE_TIMEOUT
+                    && app_idle.windows().iter().all(|w| !w.is_visible())
+                {
+                    restart_to_free_memory();
                 }
                 glib::ControlFlow::Continue
             });
@@ -515,6 +534,39 @@ mod linux_app {
         }
         let _ = fs::remove_file(&sock_path);
         Ok(())
+    }
+
+    /// Replace this process with a fresh copy if it holds more than `LIMIT_MB`.
+    fn restart_to_free_memory() {
+        use std::os::unix::process::CommandExt;
+        const LIMIT_MB: u64 = 400;
+
+        let resident_mb = fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|status| {
+                let line = status.lines().find(|l| l.starts_with("VmRSS:"))?;
+                line.split_whitespace().nth(1)?.parse::<u64>().ok()
+            })
+            .map_or(0, |kb| kb / 1024);
+        if resident_mb < LIMIT_MB {
+            return;
+        }
+        // Copied text disappears with its owner unless a clipboard manager keeps it.
+        // KDE has one; elsewhere wait until something else has been copied.
+        let kde = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.contains("KDE"));
+        if !kde && gtk4::gdk::Display::default().is_some_and(|d| d.clipboard().is_local()) {
+            return;
+        }
+        let Some(exe) = std::env::current_exe().ok().filter(|path| path.is_file()) else {
+            return;
+        };
+        eprintln!("[ocr] idle with {resident_mb} MB: restarting to free memory");
+        let args = std::env::args_os()
+            .skip(1)
+            .filter(|a| a != "--settings" && a != "--grab");
+        // Only returns on failure.
+        let err = std::process::Command::new(exe).args(args).exec();
+        eprintln!("[ocr] restart failed: {err}");
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -820,7 +872,7 @@ mod linux_app {
                 }
                 "--lang" => {
                     let val = raw.next().ok_or_else(|| {
-                        "--lang requires latin-cyrillic|latin|cyrillic|cjk|<lang>".to_string()
+                        "--lang requires mixed|main|cyrillic|<lang>".to_string()
                     })?;
                     lang_choice = Some(parse_lang_choice(&val)?);
                 }
@@ -848,16 +900,15 @@ mod linux_app {
 
     fn parse_lang_choice(s: &str) -> Result<LangChoice, String> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "auto" | "latin-cyrillic" | "latin/cyrillic" => {
-                Ok(LangChoice::Mode(LanguageMode::LatinCyrillic))
+            "mixed" | "auto" | "latin-cyrillic" | "latin/cyrillic" => {
+                Ok(LangChoice::Mode(LanguageMode::Mixed))
             }
-            "latin" => Ok(LangChoice::Mode(LanguageMode::LatinCjk)),
+            "main" | "latin" | "latin-cjk" | "cjk" => Ok(LangChoice::Mode(LanguageMode::Main)),
             "cyrillic" => Ok(LangChoice::Mode(LanguageMode::Cyrillic)),
-            "cjk" => Ok(LangChoice::Mode(LanguageMode::Cjk)),
             other => ExplicitLang::from_key(other)
                 .map(LangChoice::Explicit)
                 .ok_or_else(|| {
-                    format!("invalid --lang `{s}` (expected latin-cyrillic|latin|cyrillic|cjk or language like sv/uk)")
+                    format!("invalid --lang `{s}` (expected mixed|main|cyrillic or language like sv/uk)")
                 }),
         }
     }
@@ -874,7 +925,7 @@ mod linux_app {
              Daemon options:\n\
              \x20 --models <dir>   Model directory (default: ~/.local/share/ocr/models)\n\
              \x20 --mode <mode>    auto | single-line | url | table | markdown | code | raw\n\
-             \x20 --lang <lang>    latin-cyrillic | latin | cyrillic | cjk | sv | uk | ...\n\
+             \x20 --lang <lang>    mixed | main | cyrillic | sv | uk | ...\n\
              \x20 --threads <N>    ONNX Runtime CPU intra-op threads (default: 1..=4)"
         );
     }

@@ -185,7 +185,7 @@ impl Default for AppSettings {
             parsing_enabled: true,
             format: FormatMode::Auto,
             markdown_tables: false,
-            language: LanguageMode::LatinCyrillic,
+            language: LanguageMode::Mixed,
             explicit_lang: None,
             toast_preview: true,
             open_editor_after_grab: false,
@@ -214,20 +214,18 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
-    pub const ALL_MODES: [LanguageMode; 4] = [
-        LanguageMode::LatinCyrillic,
-        LanguageMode::LatinCjk,
+    pub const ALL_MODES: [LanguageMode; 3] = [
+        LanguageMode::Mixed,
+        LanguageMode::Main,
         LanguageMode::Cyrillic,
-        LanguageMode::Cjk,
     ];
 
     #[must_use]
     pub fn mode_label(lang: LanguageMode) -> &'static str {
         match lang {
-            LanguageMode::LatinCyrillic => "Latin/Cyrillic",
-            LanguageMode::LatinCjk => "Latin",
+            LanguageMode::Mixed => "Mixed",
+            LanguageMode::Main => "Main",
             LanguageMode::Cyrillic => "Cyrillic",
-            LanguageMode::Cjk => "CJK",
         }
     }
 
@@ -385,12 +383,14 @@ impl AppSettings {
 
         let mut out = Vec::with_capacity(8);
         for mode in Self::ALL_MODES {
-            if Self::mode_label(mode).to_ascii_lowercase().contains(&q) {
+            let main_alias = mode == LanguageMode::Main
+                && ["chinese", "japanese"].iter().any(|name| name.starts_with(&q));
+            if Self::mode_label(mode).to_ascii_lowercase().contains(&q) || main_alias {
                 out.push(LangChoice::Mode(mode));
             }
         }
         for lang in ExplicitLang::ALL {
-            if lang.matches_query(&q) {
+            if !matches!(lang, ExplicitLang::Chinese | ExplicitLang::Japanese) && lang.matches_query(&q) {
                 out.push(LangChoice::Explicit(lang));
                 if out.len() >= 8 {
                     break;
@@ -454,10 +454,9 @@ impl AppSettings {
     #[must_use]
     pub fn to_ini(&self) -> String {
         let lang = match self.language {
-            LanguageMode::LatinCyrillic => "latin-cyrillic",
-            LanguageMode::LatinCjk => "latin",
+            LanguageMode::Mixed => "mixed",
+            LanguageMode::Main => "main",
             LanguageMode::Cyrillic => "cyrillic",
-            LanguageMode::Cjk => "cjk",
         };
         let explicit = self.explicit_lang.map_or("", ExplicitLang::code);
         format!(
@@ -550,12 +549,11 @@ impl AppSettings {
                 }
                 "language" => {
                     cfg.language = match val.to_ascii_lowercase().as_str() {
-                        "auto" | "all" | "latin-cyrillic" | "latin/cyrillic" => {
-                            LanguageMode::LatinCyrillic
+                        "mixed" | "auto" | "all" | "latin-cyrillic" | "latin/cyrillic" => {
+                            LanguageMode::Mixed
                         }
-                        "latin" | "latin-cjk" => LanguageMode::LatinCjk,
+                        "main" | "latin" | "latin-cjk" | "cjk" => LanguageMode::Main,
                         "cyrillic" | "eslav" => LanguageMode::Cyrillic,
-                        "cjk" => LanguageMode::Cjk,
                         _ => cfg.language,
                     };
                 }
@@ -564,6 +562,7 @@ impl AppSettings {
                         None
                     } else {
                         ExplicitLang::from_key(val)
+                            .filter(|l| !matches!(l, ExplicitLang::Chinese | ExplicitLang::Japanese))
                     };
                 }
                 "toast_preview" => {
@@ -756,7 +755,7 @@ mod tests {
             parsing_enabled: false,
             format: FormatMode::SingleLine,
             markdown_tables: true,
-            language: LanguageMode::LatinCjk,
+            language: LanguageMode::Main,
             explicit_lang: Some(ExplicitLang::Spanish),
             toast_preview: true,
             open_editor_after_grab: true,
@@ -798,9 +797,9 @@ mod tests {
     }
 
     #[test]
-    fn search_filters_four_modes_and_explicit_languages() {
+    fn search_filters_three_modes_and_explicit_languages() {
         let settings = AppSettings::default();
-        assert_eq!(settings.filter_language_choices("").len(), 4);
+        assert_eq!(settings.filter_language_choices("").len(), 3);
         assert_eq!(
             settings.filter_language_choices("sp"),
             vec![LangChoice::Explicit(ExplicitLang::Spanish)]

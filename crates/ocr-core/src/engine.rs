@@ -740,7 +740,7 @@ impl OcrEngine {
             self.config.rec_batch_size.clamp(1, 4)
         };
         let rec_height = self.config.rec_height;
-        let dual_mode = explicit.is_none() && lang == LanguageMode::LatinCyrillic && has_cyr;
+        let dual_mode = explicit.is_none() && lang == LanguageMode::Mixed && has_cyr;
 
         let mut slots: Vec<Vec<TextLine>> = vec![Vec::new(); total_items];
 
@@ -1461,6 +1461,13 @@ fn score_vertical_candidate(rows: &[Vec<DecodedToken>], is_stacked_rows: bool) -
     score
 }
 
+/// Height the model insists on (NCHW input), or `None` when it is dynamic.
+fn model_input_height(session: &Session) -> Option<u32> {
+    let shape = session.inputs().first()?.dtype().tensor_shape()?;
+    let height = *shape.get(2)?;
+    u32::try_from(height).ok().filter(|h| (8..=512).contains(h))
+}
+
 #[allow(clippy::too_many_arguments)]
 /// Lines wider than `max_width` (after scaling to `rec_height`) would be squeezed
 /// horizontally into unreadable glyphs: split them at word gaps and stitch the tokens back.
@@ -1477,6 +1484,11 @@ fn run_sorted_batches(
     prior: Option<ExplicitLang>,
     use_gpu: bool,
 ) -> Result<Vec<Vec<DecodedToken>>, OcrError> {
+    let height = model_input_height(session).unwrap_or(rec_height);
+    let scale_width = |w: u32| (u64::from(w) * u64::from(height) / u64::from(rec_height.max(1))) as u32;
+    let (min_width, max_width) = (scale_width(min_width), scale_width(max_width));
+    let rec_height = height;
+
     let mut chunks: Vec<preprocess::BoundedChunk> = Vec::with_capacity(crops.len());
     let mut ranges = Vec::with_capacity(crops.len());
     for crop in crops {
@@ -1924,11 +1936,20 @@ fn build_session(
             let mut builder = Session::builder(env)?
                 .with_optimization_level(GraphOptimizationLevel::Level3)
                 .map_err(ort::Error::<()>::from)?
+                // Every capture has new tensor shapes: caching plans and buffers for each
+                // one makes memory grow with the number of captures.
+                .with_memory_pattern(false)
+                .map_err(ort::Error::<()>::from)?
                 .with_intra_threads(intra_threads)
                 .map_err(ort::Error::<()>::from)?
                 .with_execution_providers([
-                    ort::ep::webgpu::WebGPU::default().build().error_on_failure(),
-                    CPU::default().build(),
+                    ort::ep::webgpu::WebGPU::default()
+                        .with_storage_buffer_cache_mode(ort::ep::webgpu::BufferCacheMode::Disabled)
+                        .with_uniform_buffer_cache_mode(ort::ep::webgpu::BufferCacheMode::Disabled)
+                        .with_default_buffer_cache_mode(ort::ep::webgpu::BufferCacheMode::Disabled)
+                        .build()
+                        .error_on_failure(),
+                    CPU::default().with_arena_allocator(false).build(),
                 ])
                 .map_err(ort::Error::<()>::from)?;
             Ok(builder.commit_from_file(model_path)?)

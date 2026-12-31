@@ -74,13 +74,11 @@ pub enum OcrError {
 pub enum LanguageMode {
     /// Default everyday mode: European Latin + Cyrillic mix (`PP-OCRv6` + `PP-OCRv6_cyrillic`).
     #[default]
-    LatinCyrillic,
+    Mixed,
     /// European Latin only (`PP-OCRv6`).
-    LatinCjk,
+    Main,
     /// Cyrillic only (`PP-OCRv6_medium_rec_cyrillic`).
     Cyrillic,
-    /// Chinese / Japanese / multilingual (`PP-OCRv6`).
-    Cjk,
 }
 
 /// Explicit single-language selection enabling targeted soft CTC alphabet disambiguation.
@@ -197,8 +195,7 @@ impl ExplicitLang {
     pub fn script_mode(self) -> LanguageMode {
         match self {
             Self::Ukrainian | Self::Russian => LanguageMode::Cyrillic,
-            Self::Chinese | Self::Japanese => LanguageMode::Cjk,
-            _ => LanguageMode::LatinCjk,
+            _ => LanguageMode::Main,
         }
     }
 
@@ -593,7 +590,7 @@ impl Default for OcrConfig {
             (cores / 2).clamp(2, 4)
         };
         Self {
-            language: LanguageMode::LatinCyrillic,
+            language: LanguageMode::Mixed,
             explicit_lang: None,
             intra_threads,
             det_max_side: 1280,

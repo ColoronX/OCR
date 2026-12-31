@@ -976,7 +976,7 @@ mod win_app {
                     let val = raw
                         .next()
                         .ok_or_else(|| {
-                            "--lang requires latin-cyrillic|latin|cyrillic|cjk|<lang>".to_string()
+                            "--lang requires mixed|main|cyrillic|<lang>".to_string()
                         })?;
                     lang_choice = Some(parse_lang_choice(&val)?);
                 }
@@ -1004,16 +1004,15 @@ mod win_app {
 
     fn parse_lang_choice(s: &str) -> Result<LangChoice, String> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "auto" | "latin-cyrillic" | "latin/cyrillic" => {
-                Ok(LangChoice::Mode(LanguageMode::LatinCyrillic))
+            "mixed" | "auto" | "latin-cyrillic" | "latin/cyrillic" => {
+                Ok(LangChoice::Mode(LanguageMode::Mixed))
             }
-            "latin" => Ok(LangChoice::Mode(LanguageMode::LatinCjk)),
+            "main" | "latin" | "latin-cjk" | "cjk" => Ok(LangChoice::Mode(LanguageMode::Main)),
             "cyrillic" => Ok(LangChoice::Mode(LanguageMode::Cyrillic)),
-            "cjk" => Ok(LangChoice::Mode(LanguageMode::Cjk)),
             other => ExplicitLang::from_key(other)
                 .map(LangChoice::Explicit)
                 .ok_or_else(|| {
-                    format!("invalid --lang `{s}` (expected latin-cyrillic|latin|cyrillic|cjk or language like sv/uk)")
+                    format!("invalid --lang `{s}` (expected mixed|main|cyrillic or language like sv/uk)")
                 }),
         }
     }
@@ -1025,7 +1024,7 @@ mod win_app {
              \x20 --models <dir>   Model bundle dir (default: auto-detect ./models)\n\
              \x20 --key <A-Z>      Shortcut override for Win + Shift + <key>\n\
              \x20 --mode <mode>    auto | single-line | url | table | markdown | code | raw\n\
-             \x20 --lang <lang>    latin-cyrillic | latin | cyrillic | cjk | sv | uk | ...\n\
+             \x20 --lang <lang>    mixed | main | cyrillic | sv | uk | ...\n\
              \x20 --threads <N>    ONNX Runtime CPU intra-op threads (default: 1..=4)";
         eprintln!("{msg}");
     }

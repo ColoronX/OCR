@@ -109,8 +109,13 @@ pub fn open_overlay<F>(
         completed: false,
     }));
 
+    // The screenshot lives in a slot that `finish` empties, whoever still holds a widget.
+    let frozen: Rc<RefCell<Option<cairo::ImageSurface>>> = Rc::default();
+
     let finish = {
-        let win_f = win.clone();
+        // Weak: the window's own callbacks hold `finish`, a strong ref would never be freed.
+        let win_f = win.downgrade();
+        let frozen_f = Rc::clone(&frozen);
         let state_f = Rc::clone(&state);
         let cb_f = Rc::clone(&on_done_cell);
         Rc::new(
@@ -128,7 +133,10 @@ pub fn open_overlay<F>(
                     open_manager_requested,
                 };
                 drop(st);
-                win_f.close();
+                if let Some(window) = win_f.upgrade() {
+                    window.close();
+                }
+                frozen_f.borrow_mut().take();
                 if let Some(cb) = cb_f.borrow_mut().take() {
                     cb(res);
                 }
@@ -138,7 +146,7 @@ pub fn open_overlay<F>(
 
     // Build full-brightness Cairo surface from the already-BGRA capture buffer.
     let stride = capture.width * 4;
-    let bright_surf = cairo::ImageSurface::create_for_data(
+    *frozen.borrow_mut() = cairo::ImageSurface::create_for_data(
         capture.bgra.clone(),
         cairo::Format::ARgb32,
         capture.width,
@@ -146,6 +154,7 @@ pub fn open_overlay<F>(
         stride,
     )
     .ok();
+    let bright_surf = Rc::clone(&frozen);
 
     let area = gtk4::DrawingArea::new();
     area.set_hexpand(true);
@@ -162,7 +171,7 @@ pub fn open_overlay<F>(
         let sx = fw / vis_w.max(1.0);
         let sy = fh / vis_h.max(1.0);
 
-        if let Some(ref bright) = bright_surf {
+        if let Some(ref bright) = *bright_surf.borrow() {
             let _ = cr.save();
             cr.scale(sx, sy);
             cr.translate(-f64::from(st.vp.view_x), -f64::from(st.vp.view_y));
